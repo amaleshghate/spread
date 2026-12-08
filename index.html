@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spread</title>
+<meta name="claude:search" content="Spread is a market-making trainer. In one mode you quote a bid and an offer on a hidden number, like the classic trading interview game, and Claude trades against you knowing the answer, then coaches you. In the other you make a market for sixty seconds against noise and informed order flow, and your profit is split into spread capture, adverse selection and inventory against a house bot. It looks like a trading pit with blue buy tickets and red sell tickets.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;500;600;700&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday learning tool with the snap of a game
+   IDEA the trading pit: blue buy cards, red sell cards, scribbled tickets, a price ladder
+   PICTURE the ladder of your markets (interview) and your quote band over time (pit), truth drawn in at the end
+   COLOUR white card stock, near-black ink, pit blue, pit red, one highlighter yellow for the P&L
+   TYPE Archivo 800 display, Inter text, Kalam for handwritten tickets
+   LAYOUT header band with tabs; two columns (picture left, ticket right) above 900px; stacked below 600px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1115);--panel:light-dark(#f4f5f7,#181b21);--line:light-dark(#d9dce2,#2c313a);--ink:light-dark(#121417,#eef0f3);--mute:light-dark(#5b616b,#a3a9b3);--buy:light-dark(#1d4ed8,#6f97ff);--buyc:light-dark(#e6edff,#18264d);--sell:light-dark(#d42a2a,#ff7a70);--sellc:light-dark(#ffe6e3,#4a1d1b);--hl:#ffd84a;--hlink:#121417;--ok:light-dark(#137a3a,#5fd38b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,Inter,sans-serif;line-height:1.05;letter-spacing:-.02em;margin:0;text-wrap:balance}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--buy);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.hand{font-family:Kalam,cursive}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px)}
+.fig{position:relative;min-height:340px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{paint-order:stroke;stroke:var(--bg);stroke-width:4px;font-family:Inter,sans-serif}
+.btn{min-height:44px;padding:10px 18px;border-radius:10px;border:1.5px solid var(--ink);background:var(--ink);color:var(--bg);font-weight:600}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn:disabled{opacity:.45;cursor:default}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{border-bottom:1px solid var(--line);background:var(--bg)}
+.top .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:14px 28px;padding-block:18px}
+.brand{display:flex;align-items:center;gap:12px}
+.brand h1{font-size:34px;font-weight:800}
+.lede{flex:1 1 360px;margin:0;color:var(--mute);max-width:62ch;font-size:15px}
+.tabs{display:flex;gap:6px;background:var(--panel);padding:5px;border-radius:12px}
+.tabs button{min-height:40px;border:0;border-radius:8px;padding:8px 14px;background:transparent;font-weight:600;color:var(--mute)}
+.tabs button[aria-selected=true]{background:var(--bg);color:var(--ink);box-shadow:0 1px 0 var(--line),0 0 0 1px var(--line)}
+.who{font-size:13px;color:var(--mute);display:flex;align-items:center;gap:8px}
+.who i{width:9px;height:9px;border-radius:50%;background:var(--mute);display:inline-block}
+.who.on i{background:var(--ok)}
+</style>
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><rect x="3" y="9" width="24" height="17" rx="3" fill="var(--buy)" transform="rotate(-8 15 17)"/><rect x="13" y="15" width="24" height="17" rx="3" fill="var(--sell)" transform="rotate(6 25 23)"/><path d="M18 22h12M18 26h8" stroke="#fff" stroke-width="2" stroke-linecap="round" transform="rotate(6 25 23)"/></svg>
+      <h1>Spread</h1>
+    </div>
+    <p class="lede">Learn to make markets. Quote a bid and an offer, and a trader who knows more than you decides whether to trade. Every fill tells you something.</p>
+    <div class="tabs" role="tablist" aria-label="Mode">
+      <button role="tab" id="tab-iv" aria-selected="true" aria-controls="iv">Make me a market</button>
+      <button role="tab" id="tab-pit" aria-selected="false" aria-controls="pit">The pit</button>
+    </div>
+    <div class="who" id="who"><i></i><span id="whoText">House trader on duty</span></div>
+  </div>
+</header>
+
+<style>
+.grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-areas:"c t" "l t";gap:20px 28px;padding-block:28px 40px;align-items:start}
+.a-c{grid-area:c}.a-t{grid-area:t}.a-l{grid-area:l}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"c" "t" "l"}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px}
+.deal{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:16px}
+.deal select{min-height:44px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);padding:8px 10px;font-size:16px;flex:1 1 220px}
+.contract .cat{font-size:13px;color:var(--mute);font-weight:600}
+.contract h2{font-size:clamp(24px,3vw,32px);font-weight:800;margin:6px 0 14px}
+.pips{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--mute)}
+.pips b{width:26px;height:8px;border-radius:4px;background:var(--line)}
+.pips b.done{background:var(--ink)}.pips b.now{background:var(--hl)}
+.reveals{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:6px}
+.reveals li{background:var(--bg);border:1px dashed var(--line);border-radius:10px;padding:8px 12px;font-size:15px}
+.reveals li span{color:var(--mute);font-size:13px;margin-right:8px}
+.ladderbox{margin-top:0}
+.ladderbox .fig{min-height:320px;background:var(--bg);border:1px solid var(--line);border-radius:14px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute);margin:0 0 8px}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px;background:var(--c)}
+</style>
+<main id="iv" role="tabpanel" aria-labelledby="tab-iv">
+<div class="wrap grid">
+  <section class="a-c">
+    <div class="deal">
+      <label for="pick" class="who" style="font-weight:600;color:var(--ink)">Contract</label>
+      <select id="pick"></select>
+      <button class="btn ghost" id="dealBtn">Deal this</button>
+      <button class="btn ghost" id="randBtn">Surprise me</button>
+    </div>
+    <div class="card contract">
+      <div class="cat" id="cCat">Maths</div>
+      <h2 id="cQ">How many primes are there below 1000?</h2>
+      <div class="pips" id="pips" aria-label="Rounds"></div>
+      <ul class="reveals" id="reveals"></ul>
+    </div>
+  </section>
+  <section class="a-l ladderbox">
+      <div class="legend"><span style="--c:var(--ink)">Your market each round</span><span style="--c:var(--sell)">You sold (trader bought)</span><span style="--c:var(--buy)">You bought (trader sold)</span><span style="--c:var(--ink)" id="lgAns" hidden>Dashed line: the answer</span></div>
+      <div class="fig"><svg id="ladder" role="img" aria-label="Your markets by round"></svg></div>
+  </section>
+
+<style>
+.ticket{background:var(--bg);border:1.5px solid var(--ink);border-radius:16px;padding:20px;box-shadow:6px 6px 0 var(--line)}
+.ticket h3{font-size:22px;margin-bottom:4px}
+.ticket p{margin:0 0 14px;color:var(--mute);font-size:15px}
+.quote{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:end}
+.quote label{display:block;font-size:13px;font-weight:600;margin-bottom:4px}
+.quote input{width:100%;min-height:56px;border-radius:12px;border:2px solid var(--line);font:700 26px Archivo,Inter,sans-serif;padding:6px 12px;font-variant-numeric:tabular-nums}
+#bid{background:var(--buyc);border-color:color-mix(in srgb,var(--buy) 40%,transparent);color:var(--buy)}
+#ask{background:var(--sellc);border-color:color-mix(in srgb,var(--sell) 40%,transparent);color:var(--sell)}
+.at{font:800 22px Archivo,sans-serif;padding-bottom:14px;color:var(--mute)}
+.wbar{margin:14px 0 6px;height:10px;border-radius:5px;background:var(--panel);overflow:hidden}
+.wbar i{display:block;height:100%;width:0;background:var(--ok);transition:width .2s}
+.wbar.bad i{background:var(--sell)}
+.wnote{font-size:13px;color:var(--mute);min-height:20px}
+.go{display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap}
+.go .btn{flex:1 1 auto}
+.feed{margin-top:20px;display:grid;gap:10px;max-height:360px;overflow:auto;padding-right:4px}
+.msg{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start}
+.av{width:34px;height:34px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center;font:800 14px Archivo,sans-serif}
+.bub{background:var(--panel);border-radius:4px 14px 14px 14px;padding:9px 12px;font-size:15px}
+.bub small{display:block;color:var(--mute);font-size:13px}
+.stamp{display:inline-block;margin-top:6px;padding:4px 10px;border-radius:6px;font:700 17px Kalam,cursive;transform:rotate(-1.5deg)}
+.stamp.s{background:var(--sellc);color:var(--sell)}.stamp.b{background:var(--buyc);color:var(--buy)}.stamp.p{background:var(--bg);color:var(--mute);border:1px dashed var(--line)}
+.posrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:18px}
+.posrow div{background:var(--panel);border-radius:12px;padding:10px 12px}
+.posrow small{display:block;font-size:13px;color:var(--mute)}
+.posrow b{font:800 22px Archivo,sans-serif}
+.think{color:var(--mute);font-size:14px}
+.think::after{content:"";display:inline-block;width:1.2em;text-align:left;animation:dots 1.2s steps(4) infinite}
+@keyframes dots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
+</style>
+  <section class="a-t">
+    <div class="ticket" id="ticket">
+      <h3 id="tTitle">Round 1: make me a market</h3>
+      <p id="tSub">Bid is the price you would buy at, ask the price you would sell at. Up to 10 lots each side.</p>
+      <form id="qForm" class="quote" autocomplete="off">
+        <div><label for="bid">Bid (you buy)</label><input id="bid" inputmode="decimal" placeholder="150"></div>
+        <div class="at">@</div>
+        <div><label for="ask">Ask (you sell)</label><input id="ask" inputmode="decimal" placeholder="190"></div>
+      </form>
+      <div class="wbar" id="wbar"><i></i></div>
+      <div class="wnote" id="wnote">The trader will not accept a market wider than 30% of its mid this round.</div>
+      <div class="go"><button class="btn" id="showBtn" form="qForm" type="submit">Show my market</button></div>
+      <div class="posrow">
+        <div><small>Position</small><b class="num" id="pPos">0</b></div>
+        <div><small>Average price</small><b class="num" id="pAvg">–</b></div>
+        <div><small>Lots traded</small><b class="num" id="pLots">0</b></div>
+      </div>
+      <div class="feed" id="feed" aria-live="polite"></div>
+    </div>
+
+<style>
+.settle{margin-top:20px;display:none}
+.settle.on{display:block}
+.big{display:flex;flex-wrap:wrap;gap:14px;margin:6px 0 16px}
+.big div{flex:1 1 140px;border-radius:14px;padding:12px 14px;background:var(--panel)}
+.big .pnl{background:var(--hl);color:var(--hlink)}
+.big small{display:block;font-size:13px;font-weight:600;opacity:.8}
+.big b{font:800 clamp(30px,4vw,42px)/1.05 Archivo,sans-serif}
+.tbl{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{font-size:13px;color:var(--mute);font-weight:600}
+.coach{margin-top:16px;border-left:4px solid var(--ink);padding:4px 0 4px 14px}
+.coach h4{margin:0 0 6px;font:700 15px Inter,sans-serif}
+.coach p{margin:0 0 8px;font-size:15px}
+.pos{color:var(--ok)}.neg{color:var(--sell)}
+</style>
+    <div class="settle card" id="settle">
+      <h3 style="font-size:24px">Settlement</h3>
+      <div class="big">
+        <div><small>The answer</small><b class="num" id="sV">–</b></div>
+        <div class="pnl"><small>Your P&amp;L</small><b class="num" id="sP">–</b></div>
+      </div>
+      <div class="tbl"><table><thead><tr><th>Round</th><th>Market</th><th>Trade</th><th>Your edge</th></tr></thead><tbody id="sRows"></tbody></table></div>
+      <div class="coach" id="coachBox"><h4 id="coachH">Desk notes</h4><div id="coach"></div></div>
+      <div class="go"><button class="btn" id="againBtn">Next contract</button></div>
+    </div>
+  </section>
+</div>
+</main>
+
+<style>
+#pit[hidden],#iv[hidden]{display:none}
+.pitgrid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);grid-template-areas:"ch sd" "rs sd";gap:16px 28px;padding-block:24px 40px;align-items:start}
+.a-ch{grid-area:ch}.a-sd{grid-area:sd}.a-rs{grid-area:rs}
+@media(max-width:860px){.pitgrid{grid-template-columns:minmax(0,1fr);grid-template-areas:"ch" "sd" "rs"}}
+.jt{margin:4px 0 14px}
+.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:12px}
+.clock{flex:1 1 160px;height:12px;border-radius:6px;background:var(--panel);overflow:hidden}
+.clock i{display:block;height:100%;width:0;background:var(--ink)}
+.pitfig .fig{min-height:400px;background:var(--bg);border:1px solid var(--line);border-radius:14px}
+.cap{font-size:13px;color:var(--mute);margin:8px 2px 0}
+.qbox{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.qbox div{border-radius:14px;padding:12px 14px}
+.qbox small{display:block;font-size:13px;font-weight:600}
+.qbox b{font:800 clamp(30px,4vw,40px)/1.05 Archivo,sans-serif}
+.qb{background:var(--buyc);color:var(--buy)}.qa{background:var(--sellc);color:var(--sell)}
+.ctl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}
+.ctl button{min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);font-weight:600;font-size:15px}
+.ctl button:active{background:var(--panel)}
+.ctl .w2{grid-column:span 2}
+.keys{font-size:13px;color:var(--mute);margin:8px 0 0}
+.meter{margin-top:16px}
+.meter .track{position:relative;height:16px;border-radius:8px;background:linear-gradient(90deg,var(--sellc),var(--panel) 50%,var(--buyc))}
+.meter .track i{position:absolute;top:-4px;bottom:-4px;width:6px;margin-left:-3px;border-radius:3px;background:var(--ink);left:50%;transition:left .15s}
+.meter .lab{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:4px}
+.live{display:flex;justify-content:space-between;align-items:baseline;margin-top:14px;padding:12px 14px;background:var(--panel);border-radius:12px}
+.live b{font:800 28px Archivo,sans-serif}
+.tape{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:6px;min-height:120px}
+.tape li{display:flex;justify-content:space-between;gap:10px;padding:5px 12px;border-radius:8px;font:400 18px/1.35 Kalam,cursive}
+.tape:empty::before{content:"Your fills land here as tickets: blue when you bought, red when you sold.";display:block;padding:14px;border:1px dashed var(--line);border-radius:10px;color:var(--mute);font-size:14px}
+.tape li.b{background:var(--buyc);color:var(--buy)}.tape li.s{background:var(--sellc);color:var(--sell)}
+.tape li.big{font-weight:700}
+.tape li em{font:500 13px Inter,sans-serif;font-style:normal;align-self:center;opacity:.85}
+.results{display:none;margin-top:8px}
+.results.on{display:block}
+.vs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:8px 0 16px}
+.vs div{border-radius:14px;padding:12px 14px;background:var(--panel)}
+.vs .me{background:var(--hl);color:var(--hlink)}
+.vs small{display:block;font-size:13px;font-weight:600;opacity:.8}
+.vs b{font:800 clamp(28px,4vw,40px)/1.05 Archivo,sans-serif}
+.attr{display:grid;gap:10px;margin-bottom:12px}
+.arow{display:grid;grid-template-columns:9.5em minmax(0,1fr) 4.5em;gap:10px;align-items:center;font-size:14px}
+.arow .ax{position:relative;height:26px;background:linear-gradient(var(--line),var(--line)) 50% 0/1px 100% no-repeat}
+.arow .ax i{position:absolute;height:11px;border-radius:3px}
+.arow .ax i.me{top:1px;background:var(--ink)}.arow .ax i.bot{top:14px;background:var(--mute);opacity:.6}
+.arow .v{text-align:right;font-size:13px;line-height:1.2}
+</style>
+<main id="pit" role="tabpanel" aria-labelledby="tab-pit" hidden>
+<div class="wrap pitgrid">
+  <section class="pitfig a-ch">
+    <div class="bar">
+      <button class="btn" id="startBtn">Start a 60-second session</button>
+      <button class="btn ghost" id="pauseBtn" disabled>Pause</button>
+      <div class="clock" aria-hidden="true"><i id="clockBar"></i></div>
+      <span class="num" id="clockTxt" style="font-size:14px;color:var(--mute)">60 s</span>
+    </div>
+    <div class="legend"><span style="--c:color-mix(in srgb,var(--ink) 25%,transparent)">Your bid to ask</span><span style="--c:var(--buy)">You bought</span><span style="--c:var(--sell)">You sold</span><span style="--c:var(--ink)" id="lgV">True value (shown at the end)</span><span style="--c:var(--mute)">House bot mid</span></div>
+    <div class="fig"><svg id="pitSvg" role="img" aria-label="Your quotes over time"></svg></div>
+    <p class="cap" id="pitCap">Example: a session played by the house bot, with the hidden value drawn in. Start a session to play your own.</p>
+  </section>
+  <section class="a-sd">
+    <div class="qbox">
+      <div class="qb"><small>Your bid</small><b class="num" id="qBid">99.75</b></div>
+      <div class="qa"><small>Your ask</small><b class="num" id="qAsk">100.25</b></div>
+    </div>
+    <div class="ctl" role="group" aria-label="Move your market">
+      <button id="m-25" aria-label="Lower mid by 0.25">Mid −.25</button>
+      <button id="m-05" aria-label="Lower mid by 0.05">Mid −.05</button>
+      <button id="m05" aria-label="Raise mid by 0.05">Mid +.05</button>
+      <button id="m25" aria-label="Raise mid by 0.25">Mid +.25</button>
+      <button id="wN" class="w2">Narrower</button>
+      <button id="wW" class="w2">Wider</button>
+    </div>
+    <p class="keys">Keys: ↑ ↓ move the mid by 0.05 (with Shift, 0.25). ← → make it narrower or wider. Space pauses.</p>
+    <div class="meter"><div class="track"><i id="invI"></i></div><div class="lab"><span>Short 25</span><span class="num" id="invTxt">Flat</span><span>Long 25</span></div></div>
+    <div class="live"><span>P&amp;L marked at your mid</span><b class="num" id="liveP">0.00</b></div>
+    <ul class="tape" id="tape" aria-live="off"></ul>
+  </section>
+  <section class="a-rs results" id="pitRes">
+      <h3 style="font-size:24px">How the session went</h3>
+      <div class="vs">
+        <div class="me"><small>You, at the true value</small><b class="num" id="rMe">–</b></div>
+        <div><small>House bot, same flow</small><b class="num" id="rBot">–</b></div>
+      </div>
+      <div class="attr" id="attr"></div>
+      <div class="tbl jt"><table><thead><tr><th>Value jump</th><th>Size</th><th>You moved halfway in</th><th>House bot</th></tr></thead><tbody id="jumps"></tbody></table></div>
+      <div class="coach"><h4 id="pCoachH">Desk notes</h4><div id="pCoach"></div></div>
+      <p class="cap" id="hist"></p>
+  </section>
+</div>
+</main>
+
+<style>
+.foot{border-top:1px solid var(--line);color:var(--mute);font-size:14px}
+.foot .wrap{padding-block:22px;display:grid;gap:8px}
+.foot p{margin:0;max-width:80ch}
+</style>
+<footer class="foot"><div class="wrap">
+  <p><b style="color:var(--ink)">How it works.</b> In "Make me a market" the trader knows the settlement value and trades on your quote; when Claude is available it plays the trader and writes your debrief, otherwise a rule-based trader takes over. The pit is a Glosten–Milgrom style simulation: the value walks and jumps, noise traders avoid wide spreads, informed traders only trade when your quote is wrong. P&amp;L splits exactly into spread capture, adverse selection and inventory.</p>
+  <p>Maths answers were computed exactly; world facts are standard reference figures.</p>
+</div></footer>
+
+<script src="engine.js"></script>
+<script>
+{
+const E = window.SpreadEngine;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const sgn = (x, d) => (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const store = { get() { try { return JSON.parse(localStorage.getItem('spread.v1')) || { pit: [], iv: [] }; } catch (e) { return { pit: [], iv: [] }; } },
+  put(v) { try { localStorage.setItem('spread.v1', JSON.stringify(v)); } catch (e) {} } };
+
+// ---------- Claude ----------
+let sample = null, claudeOff = false;
+const setWho = () => {
+  const on = !!sample && !claudeOff;
+  $('who').classList.toggle('on', on);
+  $('whoText').textContent = on ? 'Claude is the trader' : 'House trader on duty';
+  if (G.c && !G.log.length && !G.busy) { $('feed').innerHTML = ''; greet(); }
+};
+if (window.claude && window.claude.use) window.claude.use('sample').then((s) => { sample = s; setWho(); }).catch(() => {});
+async function askClaude(input, tier, wantJson) {
+  if (!sample || claudeOff) throw new Error('off');
+  const ctl = new AbortController();
+  const to = setTimeout(() => ctl.abort(), tier === 'quick' ? 20000 : 45000);
+  try {
+    const opts = { modelTier: tier, signal: ctl.signal, cache: false };
+    if (wantJson) {
+      if (typeof sample.json === 'function') return await sample.json(input, opts);
+      const r = await sample(input, opts); const m = String(r.text).match(/\{[\s\S]*\}/); return JSON.parse(m ? m[0] : r.text);
+    }
+    return (await sample(input, opts)).text;
+  } catch (e) {
+    if (e && e.code === 'not_granted') { claudeOff = true; setWho(); }
+    throw e;
+  } finally { clearTimeout(to); }
+}
+
+// ---------- tabs ----------
+function show(which) {
+  const iv = which === 'iv';
+  $('iv').hidden = !iv; $('pit').hidden = iv;
+  $('tab-iv').setAttribute('aria-selected', iv); $('tab-pit').setAttribute('aria-selected', !iv);
+  if (!iv) drawPit(); else drawLadder();
+  try { if (location.hash !== (iv ? '' : '#pit')) history.replaceState(null, '', iv ? location.pathname + location.search : '#pit'); } catch (e) {}
+}
+$('tab-iv').onclick = () => { if (P.running) togglePause(); show('iv'); };
+$('tab-pit').onclick = () => show('pit');
+
+// ---------- interview ----------
+const RANDOMS = [['dice5', 'Sum of five dice'], ['cards3', 'Sum of three cards'], ['dice3x', 'Product of three dice']];
+const groups = { 'Dice and cards (new draw each deal)': RANDOMS.map((r) => r) };
+E.FIXED.forEach((c) => { (groups[c.cat] = groups[c.cat] || []).push([c.id, c.q]); });
+$('pick').innerHTML = Object.entries(groups).map(([g, list]) => '<optgroup label="' + esc(g) + '">' + list.map(([id, q]) => '<option value="' + id + '">' + esc(q.length > 70 ? q.slice(0, 68) + '…' : q) + '</option>').join('') + '</optgroup>').join('');
+const allIds = RANDOMS.map((r) => r[0]).concat(E.FIXED.map((c) => c.id));
+
+const G = { c: null, round: 1, log: [], busy: false, done: false, R: E.rng(Date.now() % 2147483647) };
+const fmt = (x) => Number(x).toLocaleString('en-US', { minimumFractionDigits: G.c.dec, maximumFractionDigits: G.c.dec });
+const parse = (s) => parseFloat(String(s).replace(/[,\s]/g, ''));
+
+function deal(id) {
+  G.c = E.contractFor(id, Math.floor(Math.random() * 2147483647));
+  G.round = 1; G.log = []; G.busy = false; G.done = false;
+  $('pick').value = id;
+  $('cCat').textContent = G.c.cat; $('cQ').textContent = G.c.q;
+  $('reveals').innerHTML = ''; $('feed').innerHTML = '';
+  $('settle').classList.remove('on'); $('ticket').style.display = '';
+  $('bid').value = ''; $('ask').value = '';
+  const ph = { dice5: ['15', '20'], cards3: ['17', '25'], dice3x: ['30', '50'] }[G.c.id];
+  $('bid').placeholder = ph ? ph[0] : 'bid'; $('ask').placeholder = ph ? ph[1] : 'ask';
+  const step = G.c.dec ? String(10 ** -G.c.dec) : '1';
+  $('bid').step = step; $('ask').step = step;
+  greet();
+  roundUI(); drawLadder();
+}
+
+function greet() { say(null, G.c.cat === 'Dice' || G.c.cat === 'Cards' ? 'I know every ' + (G.c.cat === 'Cards' ? 'card' : 'die') + '. Make me a market.' : 'I know the answer. Make me a market.'); }
+
+function roundUI() {
+  $('pips').innerHTML = 'Round ' + Math.min(G.round, E.ROUNDS) + ' of ' + E.ROUNDS + ' ' + Array.from({ length: E.ROUNDS }, (_, i) => '<b class="' + (i + 1 < G.round ? 'done' : i + 1 === G.round && !G.done ? 'now' : '') + '"></b>').join('');
+  const rv = G.c.reveal && G.c.reveal[G.round];
+  if (rv && !G.done && !$('reveals').querySelector('[data-r="' + G.round + '"]')) {
+    const li = document.createElement('li'); li.dataset.r = G.round;
+    const sp = document.createElement('span'); sp.textContent = 'Before round ' + G.round;
+    li.append(sp, document.createTextNode(rv)); $('reveals').append(li);
+  }
+  $('tTitle').textContent = G.round === 1 ? 'Round 1: make me a market' : 'Round ' + G.round + ': where is your market now?';
+  $('tSub').textContent = G.round === 1 ? 'Bid is the price you would buy at, ask the price you would sell at. Up to 10 lots each side.' : 'Think about what the last trade told you, then quote again.';
+  position(); checkWidth();
+}
+
+function position() {
+  const s = E.interviewStats(G.c, G.log);
+  let buys = 0, cost = 0;
+  G.log.forEach((L) => { if (L.action !== 'pass') { buys += L.size; cost += L.size * (L.action === 'buy' ? L.ask : L.bid); } });
+  $('pPos').textContent = s.pos === 0 ? 'Flat' : (s.pos > 0 ? 'Long ' : 'Short ') + Math.abs(s.pos);
+  $('pAvg').textContent = buys ? fmt(E.r2(cost / buys)) : '–';
+  $('pLots').textContent = s.lots;
+}
+
+function checkWidth() {
+  const b = parse($('bid').value), a = parse($('ask').value);
+  const r = Math.min(G.round, E.ROUNDS), frac = [30, 25, 20, 16, 12][r - 1];
+  if (!isFinite(b) || !isFinite(a)) { $('wbar').classList.remove('bad'); $('wbar').firstElementChild.style.width = '0'; $('wnote').textContent = 'The trader wants a market no wider than ' + frac + '% of its mid this round (at least ' + fmt(G.c.minW) + ').'; return null; }
+  const mx = E.maxWidth(G.c, r, (a + b) / 2), w = a - b;
+  const bad = w <= 0 || w > mx + 1e-9;
+  $('wbar').classList.toggle('bad', bad);
+  $('wbar').firstElementChild.style.width = Math.min(100, Math.max(4, 100 * w / mx)) + '%';
+  $('wnote').textContent = w <= 0 ? 'Your bid must be below your ask.' : 'Width ' + fmt(E.r2(w)) + ' of ' + fmt(E.r2(mx)) + ' allowed' + (bad ? '. Too wide: tighten it.' : '.');
+  return bad ? null : { bid: b, ask: a };
+}
+$('bid').oninput = checkWidth; $('ask').oninput = checkWidth;
+
+function say(L, text) {
+  const d = document.createElement('div'); d.className = 'msg';
+  const av = document.createElement('div'); av.className = 'av'; av.textContent = sample && !claudeOff ? 'C' : 'T';
+  const bub = document.createElement('div'); bub.className = 'bub';
+  const sm = document.createElement('small'); sm.textContent = (sample && !claudeOff ? 'Claude, trader' : 'House trader') + (L ? ' · round ' + L.round : '');
+  bub.append(sm, document.createTextNode(text));
+  if (L) {
+    const st = document.createElement('div');
+    st.className = 'stamp ' + (L.action === 'buy' ? 's' : L.action === 'sell' ? 'b' : 'p');
+    st.textContent = L.action === 'buy' ? 'Buys ' + L.size + ' at ' + fmt(L.ask) + ' · you sold' : L.action === 'sell' ? 'Sells ' + L.size + ' at ' + fmt(L.bid) + ' · you bought' : 'Pass';
+    bub.append(document.createElement('br'), st);
+  }
+  d.append(av, bub); $('feed').prepend(d);
+  return d;
+}
+
+function traderPrompt(q) {
+  const c = G.c, unit = c.unit ? ' ' + c.unit : '';
+  const hist = G.log.map((L) => 'round ' + L.round + ': ' + fmt(L.bid) + ' @ ' + fmt(L.ask) + ', you ' + (L.action === 'pass' ? 'passed' : (L.action === 'buy' ? 'bought ' : 'sold ') + L.size)).join('; ') || 'none';
+  const pos = -E.interviewStats(c, G.log).pos;
+  const revealed = Object.keys(c.reveal || {}).filter((r) => +r <= G.round).map((r) => c.reveal[r]).join(' ') || 'nothing yet';
+  return 'You are the trader across the table in the "make me a market" game used in trading interviews. You play to win, like a sharp senior trader, and you speak briefly in character.\n' +
+    'Contract: ' + c.q + '\nSecret settlement value: ' + fmt(c.v) + unit + (c.secret ? ' (' + c.secret + ')' : '') + '. The candidate does not know it. Never state, hint at or bound the value; the game gives its own hints. Hints the candidate has seen: ' + revealed + '\n' +
+    'Round ' + G.round + ' of ' + E.ROUNDS + '. Candidate market: bid ' + fmt(q.bid) + ', ask ' + fmt(q.ask) + ', good for up to 10 lots each side.\n' +
+    'Buying at their ask earns you ' + fmt(E.r2(c.v - q.ask)) + ' per lot. Selling at their bid earns you ' + fmt(E.r2(q.bid - c.v)) + ' per lot.\n' +
+    'Your earlier trades: ' + hist + '. Your position: ' + (pos === 0 ? 'flat' : (pos > 0 ? 'long ' : 'short ') + Math.abs(pos)) + '.\n' +
+    'Choose "buy" (lift their ask), "sell" (hit their bid) or "pass". Size 1 to 10, bigger when your edge is bigger. When neither side earns you anything, usually pass, but now and then trade 1 or 2 lots to keep them guessing.\n' +
+    'Reply with JSON only: {"action":"buy|sell|pass","size":0,"line":"one short sentence in character, under 16 words, with no numbers about the value"}';
+}
+
+async function decide(q) {
+  const c = G.c;
+  if (sample && !claudeOff) {
+    try {
+      const r = await askClaude(traderPrompt(q), 'quick', true);
+      const action = ['buy', 'sell', 'pass'].includes(r && r.action) ? r.action : null;
+      let size = Math.round(Number(r && r.size));
+      if (action) {
+        size = action === 'pass' ? 0 : Math.max(1, Math.min(E.MAXLOT, isFinite(size) ? size : 1));
+        let line = typeof r.line === 'string' ? r.line.slice(0, 160) : '';
+        const vs = String(c.v), vf = fmt(c.v);
+        if (!line || line.includes(vs) || line.includes(vf)) line = action === 'pass' ? 'Nothing for me there.' : 'I will trade that.';
+        return { action, size, line, by: 'claude' };
+      }
+    } catch (e) { /* fall through to the house trader */ }
+  }
+  return Object.assign(E.ruleTrader(c, q.bid, q.ask, G.R), { by: 'rule' });
+}
+
+$('qForm').onsubmit = async (ev) => {
+  ev.preventDefault();
+  if (G.busy || G.done) return;
+  const q = checkWidth();
+  if (!q) { $('wnote').classList.add('neg'); setTimeout(() => $('wnote').classList.remove('neg'), 900); return; }
+  G.busy = true; $('showBtn').disabled = true;
+  const wait = document.createElement('div'); wait.className = 'think'; wait.textContent = (sample && !claudeOff ? 'Claude' : 'The trader') + ' is looking at your market';
+  $('feed').prepend(wait);
+  const d = await decide(q);
+  wait.remove();
+  const L = { round: G.round, bid: q.bid, ask: q.ask, action: d.action, size: d.size, line: d.line, by: d.by };
+  G.log.push(L); say(L, d.line);
+  G.round++; G.busy = false; $('showBtn').disabled = false;
+  drawLadder();
+  if (G.round > E.ROUNDS) settle(); else roundUI();
+};
+
+function settle() {
+  G.done = true; roundUI();
+  const c = G.c, s = E.interviewStats(c, G.log);
+  $('ticket').style.display = 'none';
+  $('settle').classList.add('on');
+  $('sV').textContent = fmt(c.v) + (c.unit && c.unit !== '%' ? '' : c.unit);
+  $('sP').textContent = sgn(E.r2(s.pnl), c.dec);
+  $('sRows').innerHTML = G.log.map((L) => {
+    const e = L.action === 'buy' ? (L.ask - c.v) * L.size : L.action === 'sell' ? (c.v - L.bid) * L.size : 0;
+    return '<tr><td>' + L.round + '</td><td class="num">' + esc(fmt(L.bid)) + ' @ ' + esc(fmt(L.ask)) + '</td><td class="num">' + (L.action === 'pass' ? 'Pass' : (L.action === 'buy' ? 'Sold ' : 'Bought ') + L.size) + '</td><td class="num ' + (e > 0 ? 'pos' : e < 0 ? 'neg' : '') + '">' + esc(sgn(E.r2(e), c.dec)) + '</td></tr>';
+  }).join('');
+  if (c.secret) $('sV').title = c.secret;
+  const notes = E.ruleDebrief(c, G.log, s);
+  setCoach('coach', 'coachH', 'Desk notes', notes);
+  const h = store.get(); h.iv.unshift({ id: c.id, pnl: E.r2(s.pnl), d: new Date().toLocaleDateString() }); h.iv = h.iv.slice(0, 30); store.put(h);
+  drawLadder();
+  if (sample && !claudeOff) {
+    $('coachH').textContent = 'Claude is writing your debrief…';
+    const prompt = 'You coach a student who just played the "make me a market" trading interview game. Be specific and direct, like a kind trading-desk mentor.\n' +
+      'Contract: ' + c.q + ' Settlement: ' + fmt(c.v) + (c.unit ? ' ' + c.unit : '') + (c.secret ? ' (' + c.secret + ')' : '') + '.\n' +
+      'Rounds (their market, the most width allowed, what the trader did, hint shown before that round):\n' +
+      G.log.map((L) => 'R' + L.round + ': ' + fmt(L.bid) + ' @ ' + fmt(L.ask) + ', max width ' + fmt(E.r2(E.maxWidth(c, L.round, (L.bid + L.ask) / 2))) + ', trader ' + (L.action === 'pass' ? 'passed' : (L.action === 'buy' ? 'bought ' : 'sold ') + L.size) + (c.reveal && c.reveal[L.round] ? ', hint: ' + c.reveal[L.round] : '')).join('\n') +
+      '\nResult: P&L ' + sgn(E.r2(s.pnl), c.dec) + ', final position ' + s.pos + ' lots. Opening width ' + Math.round(s.w0 * 100) + '% of mid.\n' +
+      'Write exactly 3 lines that start with "- ", each a concrete observation tied to a round number and what to do instead, then one final line that starts with "Next time: ". Under 110 words in total. Plain text only.';
+    askClaude(prompt, 'default', false).then((t) => {
+      const lines = String(t).split('\n').map((x) => x.replace(/^[-*•]\s*/, '').trim()).filter(Boolean).slice(0, 5);
+      if (lines.length) setCoach('coach', 'coachH', "Claude's debrief", lines.concat(['Desk numbers: ' + notes[0]]));
+      else $('coachH').textContent = 'Desk notes';
+    }).catch(() => { $('coachH').textContent = 'Desk notes'; });
+  }
+}
+
+function setCoach(boxId, hId, title, lines) {
+  $(hId).textContent = title;
+  $(boxId).replaceChildren(...lines.map((l) => { const p = document.createElement('p'); p.textContent = l; return p; }));
+}
+
+$('dealBtn').onclick = () => deal($('pick').value);
+$('randBtn').onclick = () => { let id; do { id = allIds[Math.floor(Math.random() * allIds.length)]; } while (G.c && id === G.c.id); deal(id); };
+$('againBtn').onclick = () => $('randBtn').onclick();
+
+function niceTicks(lo, hi, n) {
+  const span = hi - lo, raw = span / n, mag = 10 ** Math.floor(Math.log10(raw)), f = raw / mag;
+  const step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag, out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(10));
+  return out;
+}
+
+function drawLadder() {
+  const s = $('ladder'); const W = s.clientWidth, H = s.clientHeight;
+  if (!W || !G.c) return;
+  const c = G.c, L = G.log;
+  if (!L.length) {
+    s.innerHTML = '<text x="' + W / 2 + '" y="' + (H / 2 - 10) + '" text-anchor="middle" font-size="15" fill="var(--mute)">Each round\'s market lands here as a bar.</text>' +
+      '<text x="' + W / 2 + '" y="' + (H / 2 + 14) + '" text-anchor="middle" font-size="15" fill="var(--mute)">The answer is drawn in when it settles.</text>';
+    return;
+  }
+  const vals = L.flatMap((x) => [x.bid, x.ask]).concat(G.done ? [c.v] : []);
+  let lo = Math.min(...vals), hi = Math.max(...vals); const pad = (hi - lo || Math.abs(hi) * 0.1 || 1) * 0.15; lo -= pad; hi += pad;
+  const m = { l: W < 520 ? 52 : 70, r: W < 520 ? 16 : 24, t: 18, b: 34 };
+  const y = (v) => m.t + (hi - v) / (hi - lo) * (H - m.t - m.b);
+  const slot = (W - m.l - m.r) / E.ROUNDS, x = (r) => m.l + slot * (r - 0.5);
+  let g = '';
+  niceTicks(lo, hi, 5).forEach((t) => { const near = G.done && Math.abs(y(t) - y(c.v)) < 16; g += '<line x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + y(t) + '" y2="' + y(t) + '" stroke="var(--line)"/>' + (near ? '' : '<text x="' + (m.l - 8) + '" y="' + (y(t) + 4) + '" text-anchor="end" font-size="13" fill="var(--mute)">' + esc(Number(t).toLocaleString('en-US')) + '</text>'); });
+  for (let r = 1; r <= E.ROUNDS; r++) g += '<text x="' + x(r) + '" y="' + (H - 10) + '" text-anchor="middle" font-size="13" fill="var(--mute)">' + (W < 420 ? 'R' : 'Round ') + r + '</text>';
+  if (G.done) g += '<line x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + y(c.v) + '" y2="' + y(c.v) + '" stroke="var(--ink)" stroke-width="2.5" stroke-dasharray="7 5"/>';
+  const bw = Math.min(30, slot * 0.34);
+  L.forEach((Q) => {
+    const X = x(Q.round);
+    g += '<rect x="' + (X - bw / 2) + '" y="' + y(Q.ask) + '" width="' + bw + '" height="' + Math.max(3, y(Q.bid) - y(Q.ask)) + '" rx="5" fill="color-mix(in srgb,var(--ink) 14%,transparent)" stroke="var(--ink)" stroke-width="1.5"/>';
+    if (Q.action !== 'pass') {
+      const py = y(Q.action === 'buy' ? Q.ask : Q.bid), col = Q.action === 'buy' ? 'var(--sell)' : 'var(--buy)';
+      g += '<circle cx="' + (X + bw / 2 + 13) + '" cy="' + py + '" r="12" fill="' + col + '"/><text x="' + (X + bw / 2 + 13) + '" y="' + (py + 4.5) + '" text-anchor="middle" font-size="13" font-weight="700" fill="#fff" style="stroke:none">' + Q.size + '</text>';
+    }
+  });
+  if (G.done) g += '<text x="' + (m.l - 8) + '" y="' + (y(c.v) + 5) + '" text-anchor="end" font-size="14" font-weight="800" fill="var(--ink)">' + esc(fmt(c.v)) + '</text>';
+  $('lgAns').hidden = !G.done;
+  s.innerHTML = g;
+}
+
+// ---------- the pit ----------
+const P = { S: null, B: null, t: 0, running: false, done: false, mid: 100, half: 0.25, timer: null, bot: null, demo: true, botQuotes: null };
+const T = E.PIT.T, TICKMS = 250;
+
+function quotes() { return [E.r2(P.mid - P.half), E.r2(P.mid + P.half)]; }
+function showQuote() { const [b, a] = quotes(); $('qBid').textContent = b.toFixed(2); $('qAsk').textContent = a.toFixed(2); }
+function nudge(dm, dh) {
+  if (P.done && !P.running) return;
+  P.mid = E.r2(P.mid + dm); P.half = Math.max(0.05, Math.min(1.5, E.r2(P.half + dh)));
+  showQuote();
+}
+[['m-25', -0.25, 0], ['m-05', -0.05, 0], ['m05', 0.05, 0], ['m25', 0.25, 0], ['wN', 0, -0.05], ['wW', 0, 0.05]].forEach(([id, dm, dh]) => { $(id).onclick = () => nudge(dm, dh); });
+document.addEventListener('keydown', (e) => {
+  if ($('pit').hidden || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  const k = e.key, big = e.shiftKey ? 0.25 : 0.05;
+  if (k === 'ArrowUp') nudge(big, 0); else if (k === 'ArrowDown') nudge(-big, 0);
+  else if (k === 'ArrowLeft') nudge(0, -0.05); else if (k === 'ArrowRight') nudge(0, 0.05);
+  else if (k === ' ' && (P.running || (P.S && !P.done && P.t > 0))) { togglePause(); } else return;
+  e.preventDefault();
+});
+
+function startPit(seed) {
+  clearInterval(P.timer);
+  P.S = E.genPit(seed); P.B = E.newBook(); P.t = 0; P.mid = 100; P.half = 0.25; P.done = false; P.demo = false; P.bot = null;
+  $('tape').innerHTML = ''; $('pitRes').classList.remove('on');
+  $('pitCap').textContent = 'Session ' + seed + '. The true value stays hidden until the bell.';
+  $('startBtn').textContent = 'Restart'; $('pauseBtn').disabled = false; $('pauseBtn').textContent = 'Pause';
+  showQuote(); updLive(); run();
+}
+function run() { P.running = true; P.timer = setInterval(tick, TICKMS); }
+function togglePause() {
+  if (P.done) return;
+  if (P.running) { clearInterval(P.timer); P.running = false; $('pauseBtn').textContent = 'Resume'; }
+  else { $('pauseBtn').textContent = 'Pause'; run(); }
+}
+$('pauseBtn').onclick = togglePause;
+$('startBtn').onclick = () => startPit(1 + Math.floor(Math.random() * 99999));
+document.addEventListener('visibilitychange', () => { if (document.hidden && P.running) togglePause(); });
+
+function tick() {
+  const [b, a] = quotes();
+  const f = E.pitStep(P.S, P.B, P.t, b, a);
+  if (f) addTape(f);
+  P.t++; updLive(); drawPit();
+  if (P.t >= T) finish();
+}
+function addTape(f) {
+  const li = document.createElement('li');
+  li.className = (f.s > 0 ? 'b' : 's') + (f.q >= 4 ? ' big' : '');
+  li.textContent = (f.s > 0 ? 'Bought ' : 'Sold ') + f.q + ' @ ' + f.px.toFixed(2);
+  const em = document.createElement('em'); em.textContent = (f.t * TICKMS / 1000).toFixed(1) + ' s';
+  li.append(em); $('tape').prepend(li);
+  while ($('tape').children.length > 7) $('tape').lastChild.remove();
+}
+function updLive() {
+  const inv = P.B ? P.B.inv : 0;
+  $('invI').style.left = (50 + 50 * inv / E.PIT.invMax) + '%';
+  $('invTxt').textContent = inv === 0 ? 'Flat' : (inv > 0 ? 'Long ' : 'Short ') + Math.abs(inv) + (Math.abs(inv) >= E.PIT.invMax ? ' (limit)' : '');
+  const pnl = P.B ? P.B.cash + inv * P.mid : 0;
+  $('liveP').textContent = sgn(pnl, 2);
+  $('liveP').className = 'num ' + (pnl > 0 ? 'pos' : pnl < 0 ? 'neg' : '');
+  const left = Math.max(0, T - P.t);
+  $('clockBar').style.width = (100 * P.t / T) + '%';
+  $('clockTxt').textContent = Math.ceil(left * TICKMS / 1000) + ' s';
+}
+
+function reactions(S, B) {
+  const mids = B.quotes.map((q) => (q[0] + q[1]) / 2);
+  return S.jumps.filter((j) => j.t < T - 4).map((j) => {
+    const base = mids[Math.max(0, j.t - 1)], sg = Math.sign(j.j);
+    let k = j.t; while (k < mids.length && (mids[k] - base) * sg < Math.abs(j.j) / 2) k++;
+    return { t: j.t, j: j.j, secs: k < mids.length ? (k - j.t) * TICKMS / 1000 : null };
+  });
+}
+
+function finish() {
+  clearInterval(P.timer); P.running = false; P.done = true;
+  $('pauseBtn').disabled = true; $('startBtn').textContent = 'Play another session';
+  const botB = E.runBot(P.S); P.bot = botB;
+  const me = E.pitSummary(P.S, P.B), bot = E.pitSummary(P.S, botB);
+  $('rMe').textContent = sgn(me.pnl, 2); $('rBot').textContent = sgn(bot.pnl, 2);
+  const rows = [['Spread capture', me.spread, bot.spread], ['Adverse selection', me.adverse, bot.adverse], ['Inventory', me.inventory, bot.inventory]];
+  const mx = Math.max(1, ...rows.flatMap((r) => [Math.abs(r[1]), Math.abs(r[2])]));
+  const bar = (v, cls) => '<i class="' + cls + '" style="' + (v >= 0 ? 'left:50%' : 'right:50%') + ';width:' + (50 * Math.abs(v) / mx) + '%"></i>';
+  $('attr').innerHTML = rows.map((r) => '<div class="arow"><span>' + r[0] + '</span><div class="ax">' + bar(r[1], 'me') + bar(r[2], 'bot') + '</div><span class="v num">' + esc(sgn(r[1], 1)) + '<br><span style="color:var(--mute)">' + esc(sgn(r[2], 1)) + '</span></span></div>').join('') +
+    '<div class="arow" style="color:var(--mute);font-size:13px"><span></span><span>Dark bar: you. Grey bar: house bot.</span><span></span></div>';
+  const rx = reactions(P.S, P.B), rb = reactions(P.S, botB);
+  const notes = E.pitRuleDebrief(P.S, me, bot);
+  const big = P.B.fills.filter((f) => f.q >= 4).length;
+  if (big) notes.push(big + ' of your fills were clips of 4 or 5 lots. Noise traders here never trade more than 3, so a big clip always came from someone who knew the value.');
+  const secs = (v) => v === null ? 'Never' : v.toFixed(1) + ' s';
+  $('jumps').innerHTML = rx.length ? rx.map((r, i) => '<tr><td class="num">' + (r.t * TICKMS / 1000).toFixed(1) + ' s</td><td class="num">' + esc(sgn(r.j, 2)) + '</td><td class="num">' + secs(r.secs) + '</td><td class="num">' + secs(rb[i].secs) + '</td></tr>').join('') : '<tr><td colspan="4">No news jumps this session: the value only drifted.</td></tr>';
+  if (rx.length) {
+    const fast = (arr) => arr.filter((r) => r.secs !== null && r.secs <= 10).length;
+    notes.push('You moved your mid halfway to the new value within 10 s after ' + fast(rx) + ' of ' + rx.length + ' jumps; the bot managed ' + fast(rb) + '. A run of fills on one side is the only news you get.');
+  }
+  setCoach('pCoach', 'pCoachH', 'Desk notes', notes);
+  $('pitRes').classList.add('on');
+  $('pitCap').textContent = 'Session ' + P.S.seed + '. The solid line is where the value really was; the dashed line is the house bot\'s mid on the same flow.';
+  const h = store.get(); h.pit.unshift({ seed: P.S.seed, pnl: E.r2(me.pnl), bot: E.r2(bot.pnl) }); h.pit = h.pit.slice(0, 20); store.put(h);
+  const won = h.pit.filter((x) => x.pnl > x.bot).length;
+  $('hist').textContent = 'You have beaten the house bot in ' + won + ' of your last ' + h.pit.length + ' session' + (h.pit.length === 1 ? '' : 's') + ' on this device.';
+  drawPit();
+  if (sample && !claudeOff) {
+    $('pCoachH').textContent = 'Claude is reading your session…';
+    const prompt = 'You coach a student who just made markets for 60 seconds in a Glosten-Milgrom style simulator. The value V starts at 100, walks, and jumps a few times; noise traders trade 1-3 lots and avoid wide spreads; informed traders know V and trade 1-5 lots only when the quote is wrong. Mark-to-true-value P&L splits exactly into spread capture, adverse selection and inventory.\n' +
+      'Student: P&L ' + me.pnl.toFixed(2) + ' = spread ' + me.spread.toFixed(2) + ' + adverse ' + me.adverse.toFixed(2) + ' + inventory ' + me.inventory.toFixed(2) + '; ' + me.lots + ' lots in ' + me.fills + ' fills, ' + me.informedLots + ' lots to informed traders; average width ' + me.meanW.toFixed(2) + '; average distance of mid from V ' + me.meanErr.toFixed(2) + '; biggest inventory ' + me.maxInv + '.\n' +
+      'House bot on the same flow: P&L ' + bot.pnl.toFixed(2) + ' = spread ' + bot.spread.toFixed(2) + ' + adverse ' + bot.adverse.toFixed(2) + ' + inventory ' + bot.inventory.toFixed(2) + '; average width ' + bot.meanW.toFixed(2) + '; mid error ' + bot.meanErr.toFixed(2) + '.\n' +
+      'Value jumps and reaction times (seconds to move the mid halfway): ' + (rx.length ? rx.map((r, i) => 'at ' + (r.t / 4).toFixed(0) + 's size ' + r.j.toFixed(2) + ': student ' + (r.secs === null ? 'never' : r.secs.toFixed(1)) + ', bot ' + (rb[i].secs === null ? 'never' : rb[i].secs.toFixed(1))).join('; ') : 'none') + '.\n' +
+      'Write exactly 3 lines that start with "- ", each a specific observation from these numbers and what to do differently, then one line that starts with "Next time: ". Under 110 words. Plain text only.';
+    askClaude(prompt, 'default', false).then((t) => {
+      const lines = String(t).split('\n').map((x) => x.replace(/^[-*•]\s*/, '').trim()).filter(Boolean).slice(0, 5);
+      if (lines.length) setCoach('pCoach', 'pCoachH', "Claude's debrief", lines.concat(notes.slice(-1)));
+      else $('pCoachH').textContent = 'Desk notes';
+    }).catch(() => { $('pCoachH').textContent = 'Desk notes'; });
+  }
+}
+
+function drawPit() {
+  const s = $('pitSvg'); const W = s.clientWidth, H = s.clientHeight;
+  if (!W || !P.S) return;
+  const S = P.S, B = P.B, n = B.quotes.length, reveal = P.done || P.demo;
+  const bq = P.bot ? P.bot.quotes : null;
+  const vals = B.quotes.flat().concat(reveal ? S.V.slice(0, Math.max(n, 1) + 1) : []).concat(bq && reveal ? bq.map((q) => (q[0] + q[1]) / 2) : []);
+  if (!vals.length) vals.push(99.5, 100.5);
+  let lo = Math.min(...vals), hi = Math.max(...vals); if (hi - lo < 1) { const c = (hi + lo) / 2; lo = c - 0.5; hi = c + 0.5; }
+  const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
+  const m = { l: 52, r: 14, t: 14, b: 30 };
+  const x = (t) => m.l + t / T * (W - m.l - m.r), y = (v) => m.t + (hi - v) / (hi - lo) * (H - m.t - m.b);
+  let g = '';
+  niceTicks(lo, hi, 5).forEach((t) => { g += '<line x1="' + m.l + '" x2="' + (W - m.r) + '" y1="' + y(t) + '" y2="' + y(t) + '" stroke="var(--line)"/><text x="' + (m.l - 6) + '" y="' + (y(t) + 4) + '" text-anchor="end" font-size="13" fill="var(--mute)">' + t.toFixed(Math.abs(t - Math.round(t)) < 1e-9 ? 0 : 1) + '</text>'; });
+  [0, 15, 30, 45, 60].forEach((sec) => { if (W < 420 && sec % 30) return; g += '<text x="' + x(sec * 4) + '" y="' + (H - 9) + '" text-anchor="' + (sec === 0 ? 'start' : sec === 60 ? 'end' : 'middle') + '" font-size="13" fill="var(--mute)">' + sec + ' s</text>'; });
+  if (n) {
+    let top = '', bot = '';
+    B.quotes.forEach((q, t) => { top += (t ? 'L' : 'M') + x(t) + ' ' + y(q[1]) + 'L' + x(t + 1) + ' ' + y(q[1]); });
+    for (let t = n - 1; t >= 0; t--) bot += 'L' + x(t + 1) + ' ' + y(B.quotes[t][0]) + 'L' + x(t) + ' ' + y(B.quotes[t][0]);
+    g += '<path d="' + top + bot + 'Z" fill="color-mix(in srgb,var(--ink) 16%,transparent)" stroke="color-mix(in srgb,var(--ink) 45%,transparent)" stroke-width="1"/>';
+  }
+  if (reveal && bq) g += '<path d="' + bq.map((q, t) => (t ? 'L' : 'M') + x(t + 0.5) + ' ' + y((q[0] + q[1]) / 2)).join('') + '" fill="none" stroke="var(--mute)" stroke-width="1.5" stroke-dasharray="5 4"/>';
+  if (reveal) g += '<path d="' + S.V.slice(0, n + 1).map((v, t) => (t ? 'L' : 'M') + x(t) + ' ' + y(v)).join('') + '" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linejoin="round"/>';
+  B.fills.forEach((f) => { g += '<circle cx="' + x(f.t + 0.5) + '" cy="' + y(f.px) + '" r="' + (2.5 + f.q * 1.1) + '" fill="' + (f.s > 0 ? 'var(--buy)' : 'var(--sell)') + '" stroke="var(--bg)" stroke-width="1.2"/>'; });
+  if (P.running || (!P.done && !P.demo && n)) g += '<line x1="' + x(n) + '" x2="' + x(n) + '" y1="' + m.t + '" y2="' + (H - m.b) + '" stroke="var(--hl)" stroke-width="3"/>';
+  if (reveal && S.jumps.length) S.jumps.filter((j) => j.t <= n).forEach((j) => { g += '<text x="' + x(j.t) + '" y="' + (m.t + 12) + '" text-anchor="middle" font-size="13" font-weight="700" fill="var(--ink)">' + (j.j > 0 ? '▲' : '▼') + '</text>'; });
+  s.innerHTML = g;
+}
+
+function demo() {
+  // The pit opens on a finished example: the house bot's own session, value drawn in.
+  P.S = E.genPit(1042); P.B = E.runBot(P.S); P.bot = null; P.demo = true; P.t = T;
+  const sm = E.pitSummary(P.S, P.B);
+  $('pitCap').textContent = 'Example: session 1042 played by the house bot (P&L ' + sgn(sm.pnl, 2) + '). The solid line is the hidden value; ▲ ▼ mark news jumps. Start a session to play your own.';
+  showQuote(); $('liveP').textContent = '0.00';
+}
+
+const roL = new ResizeObserver(() => drawLadder()); roL.observe($('ladder'));
+const roP = new ResizeObserver(() => drawPit()); roP.observe($('pitSvg'));
+demo(); deal('primes');
+if (location.hash === '#pit') show('pit');
+}
+</script>
+</body>
+</html>

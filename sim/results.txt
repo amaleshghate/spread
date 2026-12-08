@@ -1,0 +1,8 @@
+sessions: 3000
+strategy                         P&L mean   sd  win%  spread adverse   inv  lots
+static 100 ±0.20                     -8.3  35.6    47    29.2   -37.6   0.1   146
+static 100 ±0.50                     -3.1  36.8    53    34.5   -37.7   0.1    69
+knows V, ±0.10 (oracle)              15.0  25.6    77    15.2     0.0  -0.2   152
+flow-follower k=0.03 ±0.20           -7.5  33.3    50    29.9   -37.5   0.0   150
+house bot                             6.7  22.0    75    32.6   -25.7  -0.2   111
+attribution identity error: 4.26e-13
